@@ -204,6 +204,10 @@ end
 include("enums.jl")
 include("panua_pardiso.jl")
 include("mkl_pardiso.jl")
+# `lu`, `cholesky` and `ldlt` with MKL Pardiso, where SparseArrays has the interface for solvers
+if isdefined(SparseArrays, :SparseFactorization)
+    include("solver_interface.jl")
+end
 
 # Getters and setters
 set_matrixtype!(ps::AbstractPardisoSolver, v::Int) = set_matrixtype!(ps, MatrixType(v))

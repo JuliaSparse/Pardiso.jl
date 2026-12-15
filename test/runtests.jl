@@ -217,3 +217,60 @@ end
     end
 end
 end # testset
+
+# `lu`, `cholesky` and `ldlt` with `alg = MKLPardisoAlg()`, where SparseArrays has the
+# interface for solvers
+if Pardiso.mkl_is_available() && isdefined(Pardiso, :MKLPardisoAlg)
+@testset "MKLPardisoAlg" begin
+    Random.seed!(rng, 1234)
+    n = 20
+    alg = Pardiso.MKLPardisoAlg()
+    A = sprand(rng, n, n, 0.2) + 5I
+    Ac = A + im * sprand(rng, n, n, 0.1)
+    b = rand(rng, n)
+    B = rand(rng, n, 2)
+    for M in (A, Ac)
+        F = lu(M; alg)
+        @test F isa Pardiso.MKLPardisoFactorization{eltype(M)}
+        for (G, D) in ((F, M), (F', M'), (transpose(F), transpose(M)))
+            @test G \ b ≈ Matrix(D) \ b
+            @test G \ B ≈ Matrix(D) \ B
+            @test B' / G ≈ B' / Matrix(D)
+        end
+        @test F \ sparse(b) isa SparseVector && F \ sparse(b) ≈ Matrix(M) \ b
+    end
+    H = A + A' + 20I
+    Hc = Ac + Ac' + 20I
+    for f in (cholesky, ldlt), M in (H, Hc), uplo in (:U, :L)
+        F = f(Hermitian(M, uplo); alg)
+        @test F \ b ≈ Matrix(M) \ b
+        @test F' \ b ≈ Matrix(M) \ b
+        @test transpose(F) \ b ≈ transpose(Matrix(M)) \ b
+    end
+    Sc = Ac + transpose(Ac) + 20I
+    F = ldlt(Symmetric(Sc); alg)
+    @test F \ b ≈ Matrix(Sc) \ b
+    @test F' \ b ≈ Matrix(Sc)' \ b
+    # an indefinite matrix, whose diagonal is not all stored
+    Hi = H - 30I
+    @test !issuccess(cholesky(Hermitian(Hi); alg, check = false))
+    @test_throws Pardiso.PardisoPosDefException cholesky(Hermitian(Hi); alg)
+    @test ldlt(Hermitian(Hi); alg) \ b ≈ Matrix(Hi) \ b
+    # refactorization, with the same pattern and with another
+    F = lu(A; alg)
+    @test lu!(F, 2A) === F
+    @test F \ b ≈ Matrix(2A) \ b
+    P = A + sparse(1:n, n:-1:1, ones(n))
+    @test lu!(F, P) \ b ≈ Matrix(P) \ b
+    F = cholesky(Hermitian(H); alg)
+    @test cholesky!(F, Hermitian(2H)) \ b ≈ Matrix(2H) \ b
+    @test_throws ArgumentError ldlt!(F, Hermitian(H))
+    # matrices of other forms and eltypes
+    Ai = sparse([4 1 0; 2 3 1; 0 1 5])
+    @test lu(Ai; alg) \ [1, 2, 3] ≈ Matrix(Ai) \ [1, 2, 3]
+    @test lu(view(Ai, :, 1:3); alg) \ [1, 2, 3] ≈ Matrix(Ai) \ [1, 2, 3]
+    F32 = lu(Float32.(A); alg)
+    @test eltype(F32) == Float32 && F32 \ Float32.(b) ≈ Float32.(Matrix(A)) \ Float32.(b)
+    @test_throws ArgumentError lu(big.(A); alg)
+end
+end

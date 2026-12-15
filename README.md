@@ -155,6 +155,22 @@ The number of threads are set at the creation of the `PardisoSolver` by looking 
 
 The number of threads used by a `PardisoSolver` can be retrieved with `get_nprocs(ps)`
 
+## `lu`, `cholesky` and `ldlt` (Julia 1.15, experimental)
+
+With the interface for solvers of SparseArrays in Julia 1.15, MKL PARDISO factorizes a sparse
+matrix through `lu`, `cholesky` and `ldlt`:
+
+```julia
+F = lu(A; alg = Pardiso.MKLPardisoAlg())                 # unsymmetric
+F = cholesky(Hermitian(A); alg = Pardiso.MKLPardisoAlg()) # positive definite
+F = ldlt(Hermitian(A); alg = Pardiso.MKLPardisoAlg())     # indefinite; or a complex `Symmetric`
+F \ b; F' \ b; B / F; ldiv!(x, F, b)
+lu!(F, A2)                                              # the same pattern reuses the analysis
+```
+
+The factors stay in PARDISO's memory until `F` is garbage collected. `MKLPardisoAlg(; iparm =
+(i => v,))` sets entries of `IPARM` after PARDISO's defaults.
+
 ## `LinearSolve.jl` interface
 
 Both Pardiso variants can be used as solver backends for LinearSolve, see the corresponding [documentation](https://docs.sciml.ai/LinearSolve/stable/solvers/solvers/#Pardiso.jl)
